@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard IoT Cabai | Firebase Edition</title>
+  
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+  
+  <style>
+    :root {
+      --red:      #b91c1c; --red-l:    #fee2e2;
+      --green:    #15803d; --green-l:  #dcfce7;
+      --amber:    #b45309; --amber-l:  #fef3c7;
+      --blue:     #1d4ed8; --blue-l:   #dbeafe;
+      --gray-50:  #f9fafb; --gray-100: #f3f4f6;
+      --gray-200: #e5e7eb; --gray-400: #9ca3af;
+      --gray-600: #4b5563; --gray-800: #1f2937;
+      --white: #ffffff; --radius: 8px; --radius-lg: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--gray-50); color: var(--gray-800); font-size: 14px; }
+
+    /* ── HEADER ── */
+    .header {
+      background: var(--white); border-bottom: 1px solid var(--gray-200);
+      padding: 12px 24px; display: flex; align-items: center;
+      justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      position: sticky; top: 0; z-index: 200;
+    }
+    .header h1 { font-size: 17px; font-weight: 600; color: var(--red); }
+    .header p  { font-size: 12px; color: var(--gray-400); margin-top: 2px; }
+
+    /* ── HEADER DATE PICKER ── */
+    .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .clock-box { display: flex; gap: 12px; align-items: center; font-size: 12px; color: var(--gray-600); }
+    .clock-box strong { color: var(--gray-800); }
+
+    .date-trigger {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 12px; border-radius: 20px; cursor: pointer;
+      border: 1px solid var(--gray-200); background: var(--white);
+      font-size: 12px; color: var(--gray-800); font-weight: 500;
+      transition: all .15s; position: relative; user-select: none;
+    }
+    .date-trigger:hover { background: var(--gray-100); border-color: var(--gray-400); }
+    .date-trigger.active { border-color: var(--red); color: var(--red); background: var(--red-l); }
+    .date-trigger .dt-icon { font-size: 14px; }
+    .date-trigger .dt-arrow { font-size: 10px; color: var(--gray-400); margin-left: 2px; }
+
+    .date-dropdown {
+      position: absolute; top: calc(100% + 8px); right: 0;
+      background: var(--white); border: 1px solid var(--gray-200);
+      border-radius: var(--radius-lg); box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+      padding: 14px; width: 260px; z-index: 300; display: none;
+    }
+    .date-dropdown.open { display: block; }
+    .dd-title { font-size: 12px; font-weight: 600; color: var(--gray-600); margin-bottom: 10px; text-transform: uppercase; letter-spacing: .05em; }
+    .dd-btn {
+      padding: 7px 10px; border-radius: 6px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--gray-200); background: var(--white);
+      color: var(--gray-700); cursor: pointer; text-align: center;
+      transition: all .15s;
+    }
+    .dd-btn:hover { background: var(--gray-100); }
+    .dd-btn.dd-active { background: var(--red); color: var(--white); border-color: var(--red); }
+    .dd-custom-row { display: flex; gap: 6px; align-items: center; }
+    .dd-custom-row input[type=date] {
+      flex: 1; padding: 6px 10px; border-radius: 6px; font-size: 12px;
+      border: 1px solid var(--gray-200); background: var(--white);
+      color: var(--gray-800); cursor: pointer;
+    }
+    .dd-custom-row input[type=date]:focus { outline: none; border-color: var(--red); }
+    .dd-go {
+      padding: 6px 14px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      background: var(--red); color: var(--white); border: none; cursor: pointer;
+      transition: opacity .15s;
+    }
+    .dd-go:hover { opacity: .85; }
+
+    .showing-badge {
+      display: none; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 500;
+      background: var(--blue-l); color: var(--blue); border: 1px solid #93c5fd;
+    }
+    .showing-badge.visible { display: flex; }
+    .showing-badge button {
+      background: none; border: none; cursor: pointer; color: var(--blue);
+      font-size: 14px; line-height: 1; padding: 0; margin-left: 2px;
+    }
+
+    .conn-badge {
+      display: flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 500;
+      transition: all 0.3s;
+    }
+    .online  { background: var(--green-l); color: var(--green); }
+    .offline { background: var(--red-l);   color: var(--red); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; }
+    .dot-on  { background: var(--green); animation: pulse 1.5s infinite; }
+    .dot-off { background: var(--red); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+
+    /* ── TAB NAV ── */
+    .tab-nav {
+      display: flex; gap: 0; border-bottom: 2px solid var(--gray-200);
+      margin-bottom: 16px; background: var(--white);
+      padding: 0 24px; position: sticky; top: 57px; z-index: 100;
+    }
+    .tab-btn {
+      padding: 12px 20px; font-size: 13px; font-weight: 500;
+      border: none; background: none; cursor: pointer;
+      color: var(--gray-400); border-bottom: 2px solid transparent;
+      margin-bottom: -2px; transition: all .15s; white-space: nowrap;
+    }
+    .tab-btn:hover { color: var(--gray-800); }
+    .tab-btn.active { color: var(--red); border-bottom-color: var(--red); }
+
+    /* ── LAYOUT ── */
+    .main { padding: 20px 24px; max-width: 1200px; margin: 0 auto; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── PLANT CARD ── */
+    .plant-card {
+      background: var(--white); border: 1px solid var(--gray-200);
+      border-radius: var(--radius-lg); padding: 16px 20px;
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .plant-avatar { width: 52px; height: 52px; border-radius: 50%; background: var(--red-l); display: flex; align-items: center; justify-content: center; font-size: 26px; flex-shrink: 0; }
+    .plant-name { font-size: 16px; font-weight: 600; }
+    .plant-meta { font-size: 12px; color: var(--gray-400); margin-top: 3px; }
+    .status-chip { padding: 5px 14px; border-radius: 20px; font-size: 11px; font-weight: 600; margin-left: auto; }
+    .chip-good { background: var(--green-l); color: var(--green); }
+    .chip-warn { background: var(--amber-l); color: var(--amber); }
+    .chip-bad  { background: var(--red-l);   color: var(--red); }
+
+    /* ── METRICS ── */
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .metric-card { background: var(--white); border: 1px solid var(--gray-200); border-left: 3px solid var(--gray-200); border-radius: var(--radius); padding: 14px 15px; }
+    .metric-card.ok  { border-left-color: var(--green); }
+    .metric-card.bad { border-left-color: var(--red); }
+    .m-icon  { font-size: 16px; margin-bottom: 6px; }
+    .m-label { font-size: 11px; color: var(--gray-400); }
+    .m-val   { font-size: 26px; font-weight: 700; line-height: 1.2; margin: 2px 0; }
+    .m-unit  { font-size: 13px; color: var(--gray-400); }
+    .m-opt   { font-size: 10px; color: var(--gray-400); margin-top: 3px; }
+    .m-trend { font-size: 11px; margin-top: 3px; }
+    .up { color: var(--red); } .dn { color: var(--blue); } .eq { color: var(--green); }
+
+    /* ── VIEW TOGGLE ── */
+    .view-row { display: flex; gap: 6px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
+    .view-row label { font-size: 11px; color: var(--gray-400); }
+    .vbtn { padding: 5px 14px; border-radius: 16px; font-size: 11px; font-weight: 500; border: 1px solid var(--gray-200); background: var(--white); color: var(--gray-600); cursor: pointer; transition: all .15s; }
+    .vbtn.active { background: var(--gray-800); color: var(--white); border-color: var(--gray-800); }
+
+    /* ── CHARTS ── */
+    .charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
+    .chart-card { background: var(--white); border: 1px solid var(--gray-200); border-radius: var(--radius-lg); padding: 16px; }
+    .chart-full { grid-column: 1 / -1; }
+    .chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .chart-title { font-size: 13px; font-weight: 600; }
+    .chart-badge { font-size: 10px; padding: 2px 8px; border-radius: 10px; background: var(--gray-100); color: var(--gray-600); }
+    .chart-wrap { position: relative; height: 180px; }
+    @media (max-width: 680px) { .charts-grid { grid-template-columns: 1fr; } .chart-full { grid-column: auto; } }
+
+    /* ── BOTTOM ── */
+    .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    @media (max-width: 680px) { .bottom-grid { grid-template-columns: 1fr; } }
+    .panel { background: var(--white); border: 1px solid var(--gray-200); border-radius: var(--radius-lg); padding: 16px; }
+    .panel-title { font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+
+    /* ── STATUS BARS ── */
+    .stat-list { display: flex; flex-direction: column; gap: 8px; }
+    .stat-row  { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+    .stat-lbl  { width: 130px; color: var(--gray-600); flex-shrink: 0; font-size: 11px; }
+    .bar-bg    { flex: 1; height: 5px; border-radius: 3px; background: var(--gray-100); overflow: hidden; }
+    .bar-fill  { height: 100%; border-radius: 3px; transition: width .5s; }
+    .stat-num  { width: 60px; text-align: right; font-weight: 500; font-size: 11px; }
+
+    /* ── ALERTS ── */
+    .alert-list { display: flex; flex-direction: column; gap: 6px; }
+    .alert-item { display: flex; align-items: flex-start; gap: 8px; padding: 8px 11px; border-radius: 6px; font-size: 12px; }
+    .a-ok   { background: var(--green-l); color: #14532d; }
+    .a-warn { background: var(--amber-l); color: #78350f; }
+    .a-bad  { background: var(--red-l);   color: #7f1d1d; }
+    .adot   { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; margin-top: 3px; }
+    .d-ok { background: var(--green); } .d-warn { background: var(--amber); } .d-bad { background: var(--red); }
+
+    /* ── ANALYSIS ── */
+    .analysis-box { background: var(--white); border: 1px solid var(--gray-200); border-radius: var(--radius-lg); padding: 18px; margin-bottom: 16px; }
+    .analysis-inner { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+    .analysis-text { flex: 1; font-size: 13px; color: var(--gray-600); line-height: 1.85; }
+    .analysis-text strong { color: var(--gray-800); }
+    .score-wrap { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; margin-left: auto; }
+    .score-ring { width: 88px; height: 88px; position: relative; display: flex; align-items: center; justify-content: center; }
+    .score-ring svg { position: absolute; top: 0; left: 0; transform: rotate(-90deg); }
+    .score-num   { font-size: 20px; font-weight: 700; }
+    .score-label { font-size: 11px; color: var(--gray-400); margin-top: 4px; }
+
+    /* ── TAB HISTORI ── */
+    .histori-header {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin-bottom: 16px;
+    }
+    .histori-title { font-size: 15px; font-weight: 600; }
+    .histori-sub { font-size: 12px; color: var(--gray-400); margin-top: 2px; }
+
+    /* Kalender bulanan mini */
+    .cal-wrap {
+      background: var(--white); border: 1px solid var(--gray-200);
+      border-radius: var(--radius-lg); padding: 16px; margin-bottom: 16px;
+    }
+    .cal-nav {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .cal-nav button {
+      background: none; border: 1px solid var(--gray-200); border-radius: 6px;
+      width: 30px; height: 30px; cursor: pointer; font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .15s;
+    }
+    .cal-nav button:hover { background: var(--gray-100); }
+    .cal-month { font-size: 14px; font-weight: 600; color: var(--gray-800); }
+    .cal-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+    }
+    .cal-day-header {
+      text-align: center; font-size: 11px; color: var(--gray-400);
+      font-weight: 600; padding: 4px 0;
+    }
+    .cal-day {
+      text-align: center; padding: 6px 4px; border-radius: 6px;
+      font-size: 12px; cursor: pointer; transition: all .15s;
+      border: 1px solid transparent; min-height: 32px;
+      display: flex; align-items: center; justify-content: center; flex-direction: column;
+    }
+    .cal-day:hover:not(.cal-empty):not(.cal-future) { background: var(--gray-100); }
+    .cal-day.has-data { font-weight: 600; color: var(--gray-800); background: var(--gray-50); border-color: var(--gray-200); }
+    .cal-day.has-data:hover { background: var(--blue-l); border-color: #93c5fd; }
+    .cal-day.selected { background: var(--red); color: var(--white) !important; border-color: var(--red); font-weight: 700; }
+    .cal-day.today { border-color: var(--green); color: var(--green); font-weight: 700; }
+    .cal-day.today.selected { background: var(--red); color: var(--white); border-color: var(--red); }
+    .cal-day.cal-empty { cursor: default; }
+    .cal-day.cal-future { color: var(--gray-200); cursor: default; }
+    .cal-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--blue); margin-top: 2px; }
+
+    /* Quick shortcut buttons */
+    .quick-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+    .qbtn {
+      padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--gray-200); background: var(--white);
+      color: var(--gray-600); cursor: pointer; transition: all .15s;
+    }
+    .qbtn:hover { background: var(--gray-100); }
+    .qbtn.qactive { background: var(--red); color: var(--white); border-color: var(--red); }
+
+    /* Panel detail tanggal terpilih */
+    .hist-detail { display: none; }
+    .hist-detail.visible { display: block; }
+    .hist-date-banner {
+      background: var(--blue-l); border: 1px solid #93c5fd;
+      border-radius: var(--radius); padding: 10px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px; flex-wrap: wrap; gap: 8px;
+    }
+    .hist-date-text { font-size: 13px; font-weight: 600; color: var(--blue); }
+    .hist-date-sub  { font-size: 12px; color: var(--blue); opacity: .8; }
+    .hist-close {
+      padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 500;
+      border: 1px solid #93c5fd; background: var(--white);
+      color: var(--blue); cursor: pointer;
+    }
+
+    /* Tabel ringkasan histori */
+    .hist-table-wrap { overflow-x: auto; margin-bottom: 16px; }
+    .hist-table {
+      width: 100%; border-collapse: collapse; font-size: 12px;
+      background: var(--white); border-radius: var(--radius-lg); overflow: hidden;
+      border: 1px solid var(--gray-200);
+    }
+    .hist-table th {
+      background: var(--gray-100); padding: 10px 12px; text-align: left;
+      font-weight: 600; color: var(--gray-600); font-size: 11px;
+      border-bottom: 1px solid var(--gray-200);
+    }
+    .hist-table td {
+      padding: 8px 12px; border-bottom: 1px solid var(--gray-100);
+      color: var(--gray-800);
+    }
+    .hist-table tr:last-child td { border-bottom: none; }
+    .hist-table tr:hover td { background: var(--gray-50); }
+    .td-ok  { color: var(--green); font-weight: 600; }
+    .td-bad { color: var(--red);   font-weight: 600; }
+
+    /* Loader */
+    #loader { position: fixed; inset: 0; background: rgba(255,255,255,.85); display: flex; align-items: center; justify-content: center; z-index: 999; font-size: 14px; color: var(--gray-600); }
+    #loader.hidden { display: none; }
+    .spinner { width: 22px; height: 22px; border: 2px solid var(--gray-200); border-top-color: var(--red); border-radius: 50%; animation: spin .7s linear infinite; margin-right: 10px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #ddOverlay { display: none; position: fixed; inset: 0; z-index: 199; }
+    #ddOverlay.open { display: block; }
+  </style>
+</head>
+<body>
+
+<div id="loader"><div class="spinner"></div> Menghubungkan ke Firebase...</div>
+<div id="ddOverlay" onclick="closeDateDropdown()"></div>
+
+<header class="header">
+  <div>
+    <h1>🌶 Dashboard IoT — Monitoring Cabai</h1>
+    <p>Capsicum annuum · Pemantauan Lingkungan Tumbuh · Data Cloud</p>
+  </div>
+  <div class="header-right">
+    <div class="clock-box">
+      <div>🕐 <strong id="clock">--:--:--</strong></div>
+    </div>
+
+    <div class="date-trigger" id="dateTrigger" onclick="toggleDateDropdown()">
+      <span class="dt-icon">📅</span>
+      <strong id="datex">--</strong>
+      <span class="dt-arrow">▼</span>
+
+      <div class="date-dropdown" id="dateDropdown" onclick="event.stopPropagation()">
+        <div class="dd-title">Pilih Tanggal</div>
+        <div class="dd-custom-row">
+          <input type="date" id="ddDateInput" />
+          <button class="dd-go" onclick="ddGoCustom()">Lihat</button>
+        </div>
+        <div style="margin-top:8px">
+          <button class="dd-btn dd-active" style="width:100%" id="ddBtnToday" onclick="ddGoToday()">📡 Kembali ke Live (Hari ini)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="showing-badge" id="showingBadge">
+      <span id="showingText">--</span>
+      <button onclick="ddGoToday()" title="Kembali ke live">✕</button>
+    </div>
+
+    <div style="display: flex; gap: 10px;">
+      <div id="pumpBadge" class="conn-badge" style="background: var(--gray-200); color: var(--gray-600);">
+        🚰 Pompa: <strong id="pumpText" style="margin-left: 4px;">--</strong>
+      </div>
+      
+      <div id="connBadge" class="conn-badge offline">
+        <div class="dot dot-off" id="connDot"></div>
+        <span id="connText">Menghubungkan...</span>
+      </div>
+    </div>
+
+  </div>
+</header>
+
+<nav class="tab-nav">
+  <button class="tab-btn active" onclick="switchTab('live', this)">📊 Live Monitor</button>
+  <button class="tab-btn" onclick="switchTab('histori', this)">🗓 Histori</button>
+</nav>
+
+<main class="main">
+
+  <div class="tab-panel active" id="tab-live">
+
+    <div class="plant-card" id="plantCard">
+      <div class="plant-avatar">🌶</div>
+      <div style="flex:1">
+        <div class="plant-name">Cabai (Capsicum annuum)</div>
+        <div class="plant-meta">Memuat data...</div>
+      </div>
+    </div>
+
+    <div class="metrics-grid" id="metricsGrid"></div>
+
+    <div class="view-row">
+      <label>Rentang grafik: &nbsp;</label>
+      <button class="vbtn active" onclick="setView('24h',this)">24 Jam</button>
+      <button class="vbtn" onclick="setView('7d',this)">7 Hari</button>
+      <button class="vbtn" onclick="setView('1m',this)">1 Bulan</button>
+    </div>
+
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-head"><span class="chart-title">🌡 Suhu Udara</span><span class="chart-badge">°C · optimal 24–32°C</span></div>
+        <div class="chart-wrap"><canvas id="c-temp"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-head"><span class="chart-title">💧 Kelembapan Udara</span><span class="chart-badge">% · optimal 60–80%</span></div>
+        <div class="chart-wrap"><canvas id="c-humid"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-head"><span class="chart-title">🌱 Kelembapan Tanah</span><span class="chart-badge">% · optimal 50–75%</span></div>
+        <div class="chart-wrap"><canvas id="c-soil"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-head"><span class="chart-title">☀ Kecerahan LDR</span><span class="chart-badge">lux · optimal 300–800</span></div>
+        <div class="chart-wrap"><canvas id="c-light"></canvas></div>
+      </div>
+      <div class="chart-card chart-full">
+        <div class="chart-head"><span class="chart-title">🪣 Level Air</span><span class="chart-badge">cm · optimal 5–18 cm</span></div>
+        <div class="chart-wrap"><canvas id="c-water"></canvas></div>
+      </div>
+    </div>
+
+    <div class="bottom-grid">
+      <div class="panel">
+        <div class="panel-title">Status Per Sensor</div>
+        <div class="stat-list" id="statList"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Peringatan</div>
+        <div class="alert-list" id="alertList"></div>
+      </div>
+    </div>
+
+    <div class="analysis-box">
+      <div class="panel-title" style="margin-bottom:10px">Ringkasan Analisis</div>
+      <div class="analysis-inner">
+        <p class="analysis-text" id="analysisText">Memuat analisis...</p>
+        <div class="score-wrap">
+          <div class="score-ring">
+            <svg width="88" height="88" viewBox="0 0 88 88">
+              <circle cx="44" cy="44" r="36" fill="none" stroke="#e5e7eb" stroke-width="7"/>
+              <circle id="scoreArc" cx="44" cy="44" r="36" fill="none" stroke="#16a34a"
+                stroke-width="7" stroke-linecap="round" stroke-dasharray="226" stroke-dashoffset="226"/>
+            </svg>
+            <div style="text-align:center"><div class="score-num" id="scoreNum">-</div></div>
+          </div>
+          <div class="score-label" id="scoreLabel">Skor Kesehatan</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  
+  <div class="tab-panel" id="tab-histori">
+
+    <div class="histori-header">
+      <div>
+        <div class="histori-title">Histori Data Sensor</div>
+        <div class="histori-sub">Klik tanggal di kalender untuk melihat data hari tersebut dari Firebase</div>
+      </div>
+    </div>
+
+    <div class="quick-row">
+      <button class="qbtn" onclick="histPickDate(todayStr())">Hari ini</button>
+      <button class="qbtn" onclick="histPickDate(daysAgoStr(1))">Kemarin</button>
+      <button class="qbtn" onclick="histPickDate(daysAgoStr(3))">3 hari lalu</button>
+      <button class="qbtn" onclick="histPickDate(daysAgoStr(7))">7 hari lalu</button>
+      <button class="qbtn" onclick="histPickDate(daysAgoStr(14))">14 hari lalu</button>
+      <button class="qbtn" onclick="histPickDate(daysAgoStr(30))">30 hari lalu</button>
+    </div>
+
+    <div class="cal-wrap">
+      <div class="cal-nav">
+        <button onclick="calPrevMonth()">‹</button>
+        <div class="cal-month" id="calMonthLabel">--</div>
+        <button onclick="calNextMonth()">›</button>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+
+    <div class="hist-detail" id="histDetail">
+      <div class="hist-date-banner">
+        <div>
+          <div class="hist-date-text" id="histDateText">--</div>
+          <div class="hist-date-sub" id="histDateSub">--</div>
+        </div>
+        <button class="hist-close" onclick="closeHistDetail()">✕ Tutup</button>
+      </div>
+
+      <div class="charts-grid" style="margin-bottom:14px">
+        <div class="chart-card">
+          <div class="chart-head"><span class="chart-title">🌡 Suhu Udara</span><span class="chart-badge">°C</span></div>
+          <div class="chart-wrap"><canvas id="h-temp"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-head"><span class="chart-title">💧 Kelembapan Udara</span><span class="chart-badge">%</span></div>
+          <div class="chart-wrap"><canvas id="h-humid"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-head"><span class="chart-title">🌱 Kelembapan Tanah</span><span class="chart-badge">%</span></div>
+          <div class="chart-wrap"><canvas id="h-soil"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-head"><span class="chart-title">☀ Kecerahan</span><span class="chart-badge">lux</span></div>
+          <div class="chart-wrap"><canvas id="h-light"></canvas></div>
+        </div>
+        <div class="chart-card chart-full">
+          <div class="chart-head"><span class="chart-title">🪣 Level Air</span><span class="chart-badge">cm</span></div>
+          <div class="chart-wrap"><canvas id="h-water"></canvas></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-title">Data Per Jam — <span id="histTableDate">--</span></div>
+        <div class="hist-table-wrap">
+          <table class="hist-table" id="histTable">
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Suhu (°C)</th>
+                <th>Kelembapan Udara (%)</th>
+                <th>Kelembapan Tanah (%)</th>
+                <th>Kecerahan (lux)</th>
+                <th>Level Air (cm)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="histTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="histEmpty" style="text-align:center;padding:40px;color:var(--gray-400);font-size:13px">
+      Pilih tanggal di atas untuk melihat data histori
+    </div>
+
+  </div>
+</main>
+
+<script>
+/* ════════════════════════════════════
+   1. KONEKSI FIREBASE (UBAH DI SINI)
+════════════════════════════════════ */
+const firebaseConfig = {
+  apiKey: "AIzaSyCS_KRGd5Mogwhz-8xES_pyLC3idVx7Q5Y", // API Key Anda
+  databaseURL: "https://iot-kelompok-4-4d38b-default-rtdb.asia-southeast1.firebasedatabase.app/" // URL Database Anda
+};
+firebase.initializeApp(firebaseConfig);
+const database = firebase.database();
+
+/* ════════════════════════════════════
+   CONFIG APLIKASI
+════════════════════════════════════ */
+const TANAM_DATE  = '2024-01-10'; // Tanggal mulai tanam
+
+const OPTIMAL = {
+  temp:  { min:24,  max:32,  unit:'°C',   label:'Suhu Udara',         icon:'🌡' },
+  humid: { min:60,  max:80,  unit:'%',    label:'Kelembapan Udara',    icon:'💧' },
+  soil:  { min:50,  max:75,  unit:'%',    label:'Kelembapan Tanah',    icon:'🌱' },
+  light: { min:300, max:800, unit:' lux', label:'Kecerahan Fotodioda', icon:'☀'  },
+  water: { min:5,   max:18,  unit:' cm',  label:'Level Air',           icon:'🪣' },
+};
+const COLORS = { temp:'#dc2626', humid:'#2563eb', soil:'#16a34a', light:'#d97706', water:'#0891b2' };
+
+/* ════════════════════════════════════
+   STATE
+════════════════════════════════════ */
+let current    = {};
+let prevData   = {};
+let liveHistory = [];
+let activeView = '24h';
+let charts     = {};
+let histCharts = {};
+let calYear, calMonth;
+let selectedHistDate = null;
+
+/* ════════════════════════════════════
+   DATE UTILS
+════════════════════════════════════ */
+function todayStr() { return new Date().toISOString().slice(0,10); }
+function daysAgoStr(n) { const d=new Date(); d.setDate(d.getDate()-n); return d.toISOString().slice(0,10); }
+function fmtDateLabel(dateStr) {
+  const d=new Date(dateStr+'T12:00:00');
+  const days=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+  const months=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  const isToday = dateStr===todayStr();
+  const isYest  = dateStr===daysAgoStr(1);
+  const prefix  = isToday?'Hari ini · ':isYest?'Kemarin · ':'';
+  return prefix+days[d.getDay()]+', '+d.getDate()+' '+months[d.getMonth()]+' '+d.getFullYear();
+}
+
+/* ════════════════════════════════════
+   FIREBASE FETCH (MENGAMBIL DATA)
+════════════════════════════════════ */
+
+async function fetchFirebaseHistory(rangeMode) {
+  let waktuLalu = 0;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if(rangeMode === '24h') waktuLalu = nowSec - (24 * 3600);
+  if(rangeMode === '7d') waktuLalu = nowSec - (7 * 24 * 3600);
+  if(rangeMode === '1m') waktuLalu = nowSec - (30 * 24 * 3600);
+
+  return new Promise((resolve) => {
+    database.ref('/Riwayat_Irigasi').orderByChild('timestamp').startAt(waktuLalu).once('value', (snapshot) => {
+      let hist = [];
+      snapshot.forEach(child => {
+        let d = child.val();
+        hist.push({
+          temp: d.Suhu, humid: d.Kelembapan_Udara, soil: d.Kelembapan_Tanah,
+          light: d.Nilai_Cahaya, water: d.Level_Air, recorded_at: new Date(d.timestamp * 1000).toISOString()
+        });
+      });
+      resolve(hist);
+    });
+  });
+}
+
+async function fetchHistoryByDate(dateStr) {
+  const startD = new Date(dateStr + 'T00:00:00').getTime() / 1000;
+  const endD = startD + 86400;
+
+  return new Promise((resolve) => {
+    database.ref('/Riwayat_Irigasi').orderByChild('timestamp').startAt(startD).endAt(endD).once('value', (snapshot) => {
+      let hist = [];
+      snapshot.forEach(child => {
+        let d = child.val();
+        hist.push({
+          temp: d.Suhu, humid: d.Kelembapan_Udara, soil: d.Kelembapan_Tanah,
+          light: d.Nilai_Cahaya, water: d.Level_Air, recorded_at: new Date(d.timestamp * 1000).toISOString()
+        });
+      });
+      resolve(hist);
+    });
+  });
+}
+
+// 3. Listener Real-time Live Data (TERMASUK POMPA)
+function startLiveListener() {
+  document.getElementById('loader').classList.add('hidden');
+  
+  database.ref('/Data_Irigasi').on('value', (snapshot) => {
+    const data = snapshot.val();
+    if(data) {
+      prevData = {...current};
+      current = {
+        temp: data.Suhu,
+        humid: data.Kelembapan_Udara,
+        soil: data.Kelembapan_Tanah,
+        light: data.Nilai_Cahaya,
+        water: data.Level_Air,
+        pump: data.Status_Pompa, // Menangkap status pompa
+        recorded_at: new Date().toISOString()
+      };
+      
+      setOnline(true);
+      
+      // Update UI Status Pompa
+      const pt = document.getElementById('pumpText');
+      const pb = document.getElementById('pumpBadge');
+      if (pt && pb) {
+        pt.textContent = data.Status_Pompa || "OFF";
+        if (data.Status_Pompa === "MENYIRAM") {
+          pb.style.background = "var(--blue-l)"; pb.style.color = "var(--blue)";
+        } else if (data.Status_Pompa === "JEDA RESAPAN") {
+          pb.style.background = "var(--amber-l)"; pb.style.color = "var(--amber)";
+        } else if (data.Status_Pompa === "AIR HABIS!") {
+          pb.style.background = "var(--red-l)"; pb.style.color = "var(--red)";
+        } else {
+          pb.style.background = "var(--gray-200)"; pb.style.color = "var(--gray-600)";
+        }
+      }
+
+      renderAll();
+    } else {
+      setOnline(false);
+    }
+  });
+}
+
+/* ════════════════════════════════════
+   HELPERS
+════════════════════════════════════ */
+function setOnline(on) {
+  const b=document.getElementById('connBadge'),d=document.getElementById('connDot');
+  b.className=`conn-badge ${on?'online':'offline'}`;
+  d.className=`dot ${on?'dot-on':'dot-off'}`;
+  document.getElementById('connText').textContent=on?'Terhubung':'Terputus';
+}
+function calcHealth(d) {
+  if(!d||d.temp===undefined) return 0;
+  let s=100;
+  Object.keys(OPTIMAL).forEach(k=>{
+      if(d[k] !== undefined && d[k] !== null) {
+          if(d[k]<OPTIMAL[k].min||d[k]>OPTIMAL[k].max) s-=20;
+      }
+  });
+  return Math.max(s, 0); 
+}
+function healthChip(h)  { return h>=80?'chip-good':h>=60?'chip-warn':'chip-bad'; }
+function healthText(h)  { return h>=80?'Kondisi Optimal':h>=60?'Perlu Perhatian':'Kritis'; }
+function healthColor(h) { return h>=80?'#16a34a':h>=60?'#d97706':'#dc2626'; }
+function daysSince(ds)  { return Math.floor((Date.now()-new Date(ds))/86400000); }
+function fmtHour(iso)   { return new Date(iso).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}); }
+function fmtLabel(iso,view) {
+  const d=new Date(iso);
+  if(view==='24h') return d.getHours().toString().padStart(2,'0')+':00';
+  const dys=['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+  if(view==='7d') return dys[d.getDay()]+' '+d.getHours().toString().padStart(2,'0')+'h';
+  return d.getDate()+'/'+(d.getMonth()+1);
+}
+
+/* ════════════════════════════════════
+   RENDER LIVE
+════════════════════════════════════ */
+function renderAll() {
+  renderPlantCard(); renderMetrics(); renderLiveCharts(); renderStats(); renderAlerts(); renderAnalysis();
+}
+
+function renderPlantCard() {
+  const d=current, h=calcHealth(d);
+  const last=d.recorded_at?new Date(d.recorded_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'--';
+  document.getElementById('plantCard').innerHTML=`
+    <div class="plant-avatar">🌶</div>
+    <div style="flex:1">
+      <div class="plant-name">Cabai (Capsicum annuum)</div>
+      <div class="plant-meta">Ditanam: ${TANAM_DATE} · Umur: <strong>${daysSince(TANAM_DATE)} hari</strong> · Terhubung ke Cloud</div>
+    </div>
+    <span class="status-chip ${healthChip(h)}">${healthText(h)}</span>`;
+}
+
+function renderMetrics() {
+  const d=current;
+  document.getElementById('metricsGrid').innerHTML=Object.entries(OPTIMAL).map(([k,opt])=>{
+    const val=d[k]??'--', prev=prevData[k];
+    const inOpt=val!=='--'&&val>=opt.min&&val<=opt.max;
+    const col=inOpt?'#15803d':(val<opt.min?'#1d4ed8':'#b91c1c');
+    let trend='';
+    if(prev!==undefined&&val!=='--'){const diff=(val-prev).toFixed(1);trend=`<div class="m-trend ${diff>0?'up':'dn'}">${diff>0?'↑ +':'↓ '}${Math.abs(diff)} lalu</div>`;}
+    return `<div class="metric-card ${inOpt?'ok':'bad'}">
+      <div class="m-icon">${opt.icon}</div><div class="m-label">${opt.label}</div>
+      <div class="m-val" style="color:${col}">${val}<span class="m-unit">${opt.unit}</span></div>
+      ${trend}<div class="m-opt">optimal ${opt.min}–${opt.max}${opt.unit.trim()}</div></div>`;
+  }).join('');
+}
+
+function makeChart(canvasId, metric, data, labels, store) {
+  const el=document.getElementById(canvasId); if(!el) return;
+  if(store[metric]) store[metric].destroy();
+  const opt=OPTIMAL[metric];
+  store[metric]=new Chart(el,{type:'line',data:{labels,datasets:[{data,borderColor:COLORS[metric],backgroundColor:COLORS[metric]+'15',borderWidth:1.5,pointRadius:labels.length>50?0:2,tension:0.35,fill:true}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{maxTicksLimit:8,font:{size:10},color:'#9ca3af',maxRotation:0},grid:{color:'rgba(0,0,0,0.04)'}},y:{ticks:{font:{size:10},color:'#9ca3af',callback:v=>v+opt.unit.trim()},grid:{color:'rgba(0,0,0,0.04)'},min:+(opt.min*.85).toFixed(0),max:+(opt.max*1.15).toFixed(0)}}}});
+}
+
+function renderLiveCharts() {
+  if (!liveHistory || liveHistory.length === 0) return;
+  const labels=liveHistory.map(r=>fmtLabel(r.recorded_at,activeView));
+  Object.keys(OPTIMAL).forEach(m=>makeChart('c-'+m,m,liveHistory.map(r=>r[m]),labels,charts));
+}
+
+function renderStats() {
+  const d=current;
+  document.getElementById('statList').innerHTML=Object.entries(OPTIMAL).map(([k,opt])=>{
+    const val=d[k]??0, pct=Math.round(Math.min(Math.max(((val-opt.min)/(opt.max-opt.min))*100,0),100));
+    const inOpt=val>=opt.min&&val<=opt.max, bc=inOpt?'#16a34a':'#dc2626';
+    return `<div class="stat-row"><span class="stat-lbl">${opt.icon} ${opt.label}</span><div class="bar-bg"><div class="bar-fill" style="width:${Math.max(pct,3)}%;background:${bc}"></div></div><span class="stat-num" style="color:${bc}">${val}${opt.unit}</span></div>`;
+  }).join('');
+}
+
+function renderAlerts() {
+  const d=current, alerts=[];
+  if(d.water !== undefined && d.water<OPTIMAL.water.min) alerts.push({c:'a-bad', dot:'d-bad', msg:`Level air kritis — ${d.water} cm`});
+  if(d.soil !== undefined && d.soil <OPTIMAL.soil.min)  alerts.push({c:'a-warn',dot:'d-warn',msg:`Tanah terlalu kering — ${d.soil}%`});
+  if(d.temp !== undefined && d.temp >OPTIMAL.temp.max)  alerts.push({c:'a-bad', dot:'d-bad', msg:`Suhu terlalu tinggi — ${d.temp}°C`});
+  if(d.temp !== undefined && d.temp <OPTIMAL.temp.min)  alerts.push({c:'a-warn',dot:'d-warn',msg:`Suhu terlalu rendah — ${d.temp}°C`});
+  if(d.humid !== undefined && d.humid<OPTIMAL.humid.min) alerts.push({c:'a-warn',dot:'d-warn',msg:`Kelembapan udara rendah — ${d.humid}%`});
+  if(d.light !== undefined && d.light>OPTIMAL.light.max) alerts.push({c:'a-warn',dot:'d-warn',msg:`Cahaya berlebihan — ${d.light} lux`});
+  if(d.light !== undefined && d.light<OPTIMAL.light.min) alerts.push({c:'a-warn',dot:'d-warn',msg:`Cahaya kurang — ${d.light} lux`});
+  if(!alerts.length && d.temp!==undefined) alerts.push({c:'a-ok',dot:'d-ok',msg:'Semua sensor dalam rentang optimal'});
+  document.getElementById('alertList').innerHTML=alerts.map(a=>`<div class="alert-item ${a.c}"><div class="adot ${a.dot}"></div><div>${a.msg}</div></div>`).join('');
+}
+
+function renderAnalysis() {
+  const d=current,h=calcHealth(d),col=healthColor(h);
+  const ok=Object.keys(OPTIMAL).filter(k=>d[k]>=OPTIMAL[k].min&&d[k]<=OPTIMAL[k].max);
+  const bad=Object.keys(OPTIMAL).filter(k=>d[k]!==undefined&&(d[k]<OPTIMAL[k].min||d[k]>OPTIMAL[k].max));
+  const circ=2*Math.PI*36, arc=document.getElementById('scoreArc');
+  arc.style.stroke=col; arc.style.strokeDashoffset=circ*(1-h/100);
+  document.getElementById('scoreNum').textContent=h+'%';
+  document.getElementById('scoreNum').style.color=col;
+  document.getElementById('scoreLabel').textContent=healthText(h);
+  let txt=`Kondisi tanaman saat ini: suhu <strong>${d.temp??'--'}°C</strong>, kelembapan udara <strong>${d.humid??'--'}%</strong>, kelembapan tanah <strong>${d.soil??'--'}%</strong>, kecerahan <strong>${d.light??'--'} lux</strong>, level air <strong>${d.water??'--'} cm</strong>.`;
+  if(ok.length) txt+=`<br><br>Sensor optimal: <strong>${ok.map(k=>OPTIMAL[k].label).join(', ')}</strong>.`;
+  if(bad.length) txt+=`<br>Sensor di luar rentang: <strong style="color:#b91c1c">${bad.map(k=>OPTIMAL[k].label).join(', ')}</strong>.`;
+  txt+=`<br><br>Data sinkron dengan <strong>Firebase Realtime Database</strong>.`;
+  document.getElementById('analysisText').innerHTML=txt;
+}
+
+/* ════════════════════════════════════
+   ACTIONS LIVE
+════════════════════════════════════ */
+async function setView(v,btn) {
+  activeView=v;
+  document.querySelectorAll('.vbtn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  liveHistory = await fetchFirebaseHistory(v);
+  renderLiveCharts();
+}
+
+/* ════════════════════════════════════
+   TAB SWITCH
+════════════════════════════════════ */
+function switchTab(tab, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-'+tab).classList.add('active');
+  if(tab==='histori') renderCalendar();
+}
+
+/* ════════════════════════════════════
+   DATE DROPDOWN (header)
+════════════════════════════════════ */
+function toggleDateDropdown() {
+  const dd=document.getElementById('dateDropdown');
+  const ov=document.getElementById('ddOverlay');
+  const tr=document.getElementById('dateTrigger');
+  const isOpen=dd.classList.contains('open');
+  if(isOpen){ closeDateDropdown(); }
+  else {
+    dd.classList.add('open'); ov.classList.add('open'); tr.classList.add('active');
+    document.getElementById('ddDateInput').value=todayStr();
+    document.getElementById('ddDateInput').max=todayStr();
+  }
+}
+function closeDateDropdown() {
+  document.getElementById('dateDropdown').classList.remove('open');
+  document.getElementById('ddOverlay').classList.remove('open');
+  document.getElementById('dateTrigger').classList.remove('active');
+}
+
+function setDdActive(btnId) {
+  document.querySelectorAll('.dd-btn').forEach(b=>b.classList.remove('dd-active'));
+  if(btnId) document.getElementById(btnId).classList.add('dd-active');
+}
+
+function showingBadgeSet(dateStr) {
+  const badge=document.getElementById('showingBadge');
+  if(!dateStr){ badge.classList.remove('visible'); return; }
+  document.getElementById('showingText').textContent=fmtDateLabel(dateStr);
+  badge.classList.add('visible');
+}
+
+async function ddGoToday() {
+  closeDateDropdown();
+  setDdActive('ddBtnToday');
+  showingBadgeSet(null);
+  liveHistory = await fetchFirebaseHistory(activeView);
+  renderLiveCharts();
+  document.querySelectorAll('.tab-btn')[0].click();
+}
+
+async function ddGoCustom() {
+  const val=document.getElementById('ddDateInput').value;
+  if(!val) return;
+  closeDateDropdown(); setDdActive(null);
+  showingBadgeSet(val);
+  liveHistory = await fetchHistoryByDate(val);
+  renderLiveCharts();
+  document.querySelectorAll('.tab-btn')[0].click();
+}
+
+/* ════════════════════════════════════
+   KALENDER HISTORI
+════════════════════════════════════ */
+function renderCalendar() {
+  const now=new Date();
+  if(!calYear) { calYear=now.getFullYear(); calMonth=now.getMonth(); }
+  const months=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  document.getElementById('calMonthLabel').textContent=months[calMonth]+' '+calYear;
+
+  const firstDay=new Date(calYear,calMonth,1).getDay(); // 0=Sun
+  const daysInMonth=new Date(calYear,calMonth+1,0).getDate();
+  const today=todayStr();
+
+  let html='';
+  ['Min','Sen','Sel','Rab','Kam','Jum','Sab'].forEach(d=>{ html+=`<div class="cal-day-header">${d}</div>`; });
+  for(let i=0;i<firstDay;i++) html+=`<div class="cal-day cal-empty"></div>`;
+
+  for(let d=1;d<=daysInMonth;d++){
+    const ds=`${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const isToday=ds===today;
+    const isFuture=ds>today;
+    const isSelected=ds===selectedHistDate;
+    const cls=[
+      'cal-day',
+      isFuture?'cal-future':'has-data',
+      isToday?'today':'',
+      isSelected?'selected':''
+    ].filter(Boolean).join(' ');
+    const onclick=isFuture?'':'onclick="histPickDate(\''+ds+'\')"';
+    html+=`<div class="${cls}" ${onclick}>${d}${!isFuture?'<div class="cal-dot"></div>':''}</div>`;
+  }
+  document.getElementById('calGrid').innerHTML=html;
+}
+
+function calPrevMonth() { calMonth--; if(calMonth<0){calMonth=11;calYear--;} renderCalendar(); }
+function calNextMonth() {
+  const now=new Date();
+  if(calYear===now.getFullYear()&&calMonth>=now.getMonth()) return;
+  calMonth++; if(calMonth>11){calMonth=0;calYear++;}
+  renderCalendar();
+}
+
+/* ════════════════════════════════════
+   HISTORI PICK DATE
+════════════════════════════════════ */
+async function histPickDate(dateStr) {
+  selectedHistDate=dateStr;
+  renderCalendar();
+
+  document.querySelectorAll('.qbtn').forEach(b=>b.classList.remove('qactive'));
+  document.getElementById('histEmpty').style.display='none';
+  document.getElementById('histDetail').classList.add('visible');
+
+  const label=fmtDateLabel(dateStr);
+  document.getElementById('histDateText').textContent=label;
+  document.getElementById('histTableDate').textContent=label;
+
+  const diff=Math.floor((new Date(todayStr())-new Date(dateStr))/86400000);
+  document.getElementById('histDateSub').textContent=diff===0?'Hari ini':diff===1?'1 hari yang lalu':`${diff} hari yang lalu`;
+
+  // AMBIL DARI FIREBASE
+  const data = await fetchHistoryByDate(dateStr);
+
+  if (data.length === 0) {
+     document.getElementById('histTableBody').innerHTML = `<tr><td colspan="7" style="text-align:center; padding:20px;">Tidak ada rekaman data pada tanggal ini.</td></tr>`;
+     Object.keys(OPTIMAL).forEach(m=>makeChart('h-'+m,m,[],[],histCharts));
+  } else {
+     const labels=data.map(r=>fmtHour(r.recorded_at));
+     Object.keys(OPTIMAL).forEach(m=>makeChart('h-'+m,m,data.map(r=>r[m]),labels,histCharts));
+     renderHistTable(data);
+  }
+
+  setTimeout(()=>document.getElementById('histDetail').scrollIntoView({behavior:'smooth',block:'start'}),100);
+}
+
+// LOGIKA BARU: Penanganan Nilai Kosong pada Tabel Histori
+function renderHistTable(data) {
+  const keys=Object.keys(OPTIMAL);
+  document.getElementById('histTableBody').innerHTML=data.map(row=>{
+    const h=fmtHour(row.recorded_at);
+    const health=calcHealth(row);
+    const sc=health>=80?'td-ok':'td-bad';
+    const st=health>=80?'✓ Optimal':'⚠ Cek';
+    return `<tr>
+      <td><strong>${h}</strong></td>
+      ${keys.map(k=>{
+        const v=row[k];
+        
+        // Jika data tidak ada di Firebase (undefined atau null), tulis strip "-" saja
+        if (v === undefined || v === null) {
+            return `<td class="td-bad" style="color: #9ca3af;">-</td>`;
+        } else {
+            // Jika data ada, tampilkan angka beserta unitnya (misal: 500 lux)
+            const inOpt=v>=OPTIMAL[k].min&&v<=OPTIMAL[k].max;
+            return `<td class="${inOpt?'td-ok':'td-bad'}">${v}${OPTIMAL[k].unit.trim()}</td>`;
+        }
+      }).join('')}
+      <td class="${sc}">${st}</td>
+    </tr>`;
+  }).join('');
+}
+
+function closeHistDetail() {
+  selectedHistDate=null;
+  document.getElementById('histDetail').classList.remove('visible');
+  document.getElementById('histEmpty').style.display='block';
+  renderCalendar();
+}
+
+/* ════════════════════════════════════
+   CLOCK & STARTUP
+════════════════════════════════════ */
+function updateClock() {
+  const now=new Date();
+  const days=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+  const months=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+  document.getElementById('clock').textContent=now.toTimeString().slice(0,8);
+  document.getElementById('datex').textContent=`${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+}
+
+updateClock();
+setInterval(updateClock, 1000);
+
+// Inisialisasi awal mengambil riwayat grafik 24 jam terakhir lalu menyalakan Live
+fetchFirebaseHistory('24h').then(hist => {
+   liveHistory = hist;
+   startLiveListener();
+});
+</script>
+</body>
+</html>
